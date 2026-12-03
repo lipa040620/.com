@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Minecraft Lipa 1.20.1 — EaglerCraft Web Edition (Trails &amp; Tales)</title>
+  <meta name="description" content="Juega Minecraft 1.20.1 en el navegador estilo EaglerCraft con biomas Trails & Tales, bosques de cerezos, modo creativo y supervivencia, y multijugador en línea por salas." />
+  <meta name="keywords" content="Minecraft 1.20.1, EaglerCraft, Minecraft navegador, Trails and Tales, multijugador voxel, Lipa" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #141018; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      color: #ffffff;
+    }
+    #game-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    }
+    /* HUD & Crosshair */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none; display: none; z-index: 10;
+    }
+    #crosshair {
+      position: absolute; top: 50%; left: 50%; width: 20px; height: 20px;
+      transform: translate(-50%, -50%);
+    }
+    #crosshair::before, #crosshair::after {
+      content: ""; position: absolute; background: rgba(255,255,255,0.9);
+      box-shadow: 0 0 2px rgba(0,0,0,0.85);
+    }
+    #crosshair::before { left: 9px; top: 2px; width: 2px; height: 16px; }
+    #crosshair::after { top: 9px; left: 2px; width: 16px; height: 2px; }
+
+    #top-left-info {
+      position: absolute; top: 12px; left: 12px;
+      background: rgba(15, 13, 20, 0.72); border: 2px solid #3c3648;
+      padding: 8px 12px; border-radius: 4px; font-size: 12px; line-height: 1.45;
+    }
+    #room-badge {
+      color: #f9a8d4; font-weight: bold;
+    }
+
+    #status-bars {
+      position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%);
+      width: 380px; max-width: 92vw; display: flex; justify-content: space-between; gap: 12px;
+    }
+    .bar-group { display: flex; gap: 3px; flex-wrap: wrap; max-width: 48%; }
+    .pip {
+      width: 12px; height: 12px; border: 1px solid rgba(0,0,0,0.75);
+      background: #e11d48; box-shadow: inset 0 2px 0 rgba(255,255,255,0.35);
+    }
+    .pip.hunger { background: #d97706; }
+    .pip.empty { background: rgba(30,27,36,0.65); }
+
+    #hotbar {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 4px; background: rgba(20, 18, 26, 0.85);
+      padding: 4px; border: 2px solid #524b62; border-radius: 4px;
+      pointer-events: auto;
+    }
+    .slot {
+      width: 44px; height: 44px; border: 2px solid #383244;
+      background: rgba(45, 40, 56, 0.8); position: relative;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 10px; text-align: center;
+    }
+    .slot.active {
+      border-color: #ffffff; transform: scale(1.06);
+      box-shadow: 0 0 8px rgba(249, 168, 212, 0.65);
+    }
+    .slot-swatch {
+      width: 24px; height: 24px; border: 1px solid rgba(0,0,0,0.6);
+      box-shadow: inset 3px 3px 0 rgba(255,255,255,0.28), inset -3px -3px 0 rgba(0,0,0,0.3);
+    }
+    .slot-label {
+      position: absolute; bottom: 1px; left: 2px; right: 2px;
+      font-size: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      text-shadow: 1px 1px 0 #000;
+    }
+
+    /* Chat */
+    #chat-box {
+      position: absolute; bottom: 118px; left: 12px; width: 340px; max-width: 85vw;
+      pointer-events: auto;
+    }
+    #chat-messages {
+      max-height: 130px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px;
+      margin-bottom: 6px; font-size: 12px; text-shadow: 1px 1px 1px #000;
+    }
+    .chat-line { background: rgba(15, 13, 20, 0.55); padding: 3px 6px; border-radius: 3px; }
+    #chat-input-wrap { display: none; }
+    #chat-input {
+      width: 100%; padding: 7px 10px; background: rgba(18, 15, 24, 0.92);
+      border: 2px solid #f472b6; color: #fff; font-size: 13px; border-radius: 3px; outline: none;
+    }
+
+    /* Player list (TAB) */
+    #player-list {
+      position: fixed; top: 15%; left: 50%; transform: translateX(-50%);
+      min-width: 260px; background: rgba(18, 15, 24, 0.92); border: 2px solid #6b5f85;
+      padding: 14px; border-radius: 6px; display: none; z-index: 25;
+    }
+    #player-list h3 { font-size: 14px; margin-bottom: 8px; color: #f9a8d4; text-align: center; }
+    .player-row {
+      display: flex; justify-content: space-between; padding: 5px 8px;
+      background: rgba(255,255,255,0.05); margin-bottom: 4px; border-radius: 3px; font-size: 12px;
+    }
+
+    /* Inventory modal (E) */
+    #inventory-modal {
+      position: fixed; inset: 0; background: rgba(10, 8, 14, 0.78);
+      display: none; align-items: center; justify-content: center; z-index: 30;
+    }
+    .inv-panel {
+      width: 440px; max-width: 94vw; background: #262230; border: 3px solid #6a5e82;
+      border-radius: 6px; padding: 16px; box-shadow: 0 12px 35px rgba(0,0,0,0.8);
+    }
+    .inv-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .inv-header h2 { font-size: 16px; color: #fbcfe8; }
+    .inv-grid {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 14px;
+    }
+    .inv-item {
+      background: #1a1722; border: 2px solid #3f384f; border-radius: 4px;
+      padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 5px;
+      cursor: pointer; font-size: 10px; text-align: center;
+    }
+    .inv-item:hover { border-color: #f472b6; background: #2d273b; }
+
+    /* Main Menu */
+    #menu-overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 16px; background: radial-gradient(circle at top, rgba(244,114,182,0.18), rgba(14,11,20,0.78));
+      overflow-y: auto;
+    }
+    .menu-card {
+      width: 460px; max-width: 96vw; background: rgba(24, 20, 32, 0.9);
+      border: 2px solid #5c5173; border-radius: 8px; padding: 22px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.75);
+    }
+    .game-title {
+      text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 0.5px;
+      color: #fbcfe8; text-shadow: 0 3px 0 #4c1d95, 0 5px 12px rgba(0,0,0,0.8);
+    }
+    .game-subtitle {
+      text-align: center; font-size: 12px; color: #f9a8d4; margin-top: 4px; margin-bottom: 18px;
+    }
+    .field-group { margin-bottom: 12px; }
+    .field-group label { display: block; font-size: 12px; color: #d8b4fe; margin-bottom: 5px; }
+    .input-row { display: flex; gap: 6px; }
+    input[type="text"], select {
+      width: 100%; padding: 9px 11px; border-radius: 4px; border: 2px solid #473e59;
+      background: #14111b; color: #ffffff; font-size: 13px; outline: none;
+    }
+    input[type="text"]:focus, select:focus { border-color: #f472b6; }
+    .btn {
+      padding: 10px 14px; border-radius: 4px; border: 2px solid rgba(255,255,255,0.2);
+      font-weight: 700; font-size: 13px; cursor: pointer; color: #fff;
+      transition: transform 0.08s ease, filter 0.15s ease;
+    }
+    .btn:hover { filter: brightness(1.12); }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: #db2777; width: 100%; }
+    .btn-multi { background: #7c3aed; width: 100%; }
+    .btn-secondary { background: #3b334a; }
+    .btn-small { padding: 6px 10px; font-size: 11px; }
+    .menu-actions { display: flex; flex-direction: column; gap: 9px; margin-top: 14px; }
+    .multi-panel {
+      display: none; margin-top: 10px; padding: 12px; background: rgba(15,12,22,0.85);
+      border: 1px solid #6d28d9; border-radius: 6px;
+    }
+    .seo-info {
+      margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.12);
+      font-size: 11px; color: #c4b5fd; line-height: 1.5;
+    }
+
+    /* Touch controls */
+    #touch-controls {
+      position: fixed; inset: 0; pointer-events: none; display: none; z-index: 15;
+    }
+    .touch-pad {
+      position: absolute; bottom: 20px; left: 20px; width: 132px; height: 132px;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; pointer-events: auto;
+    }
+    .t-btn {
+      background: rgba(25, 22, 34, 0.72); border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 6px; color: #fff; font-weight: bold; font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .touch-actions {
+      position: absolute; bottom: 24px; right: 20px; display: flex; flex-direction: column; gap: 8px;
+      pointer-events: auto;
+    }
+    #pointer-hint {
+      position: fixed; top: 58%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(15, 13, 20, 0.8); border: 1px solid #f472b6;
+      padding: 8px 14px; border-radius: 4px; font-size: 12px; display: none; z-index: 20;
+      pointer-events: none; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div id="top-left-info">
+      <div><strong id="hud-user">Jugador</strong> · <span id="hud-mode">Creativo</span></div>
+      <div>Sala: <span id="room-badge">Solo</span> · Pos: <span id="hud-pos">0, 0, 0</span></div>
+      <div>Bioma: <span id="hud-biome">Bosque de Cerezos</span> · FPS: <span id="hud-fps">60</span></div>
+    </div>
+
+    <div id="status-bars">
+      <div class="bar-group" id="health-bar"></div>
+      <div class="bar-group" id="hunger-bar"></div>
+    </div>
+
+    <div id="hotbar"></div>
+
+    <div id="chat-box">
+      <div id="chat-messages"></div>
+      <div id="chat-input-wrap">
+        <input id="chat-input" type="text" maxlength="140" placeholder="Escribe un mensaje y pulsa Enter..." />
+      </div>
+    </div>
+  </div>
+
+  <div id="player-list">
+    <h3>Jugadores en la sesión</h3>
+    <div id="player-list-rows"></div>
+  </div>
+
+  <div id="inventory-modal">
+    <div class="inv-panel">
+      <div class="inv-header">
+        <h2>Inventario — Minecraft Lipa 1.20.1</h2>
+        <button class="btn btn-secondary btn-small" id="close-inv-btn">Cerrar (E)</button>
+      </div>
+      <p style="font-size:11px; color:#d8b4fe; margin-bottom:10px;">
+        Haz clic en un bloque para asignarlo a tu barra rápida actual:
+      </p>
+      <div class="inv-grid" id="inv-grid"></div>
+      <div style="display:flex; justify-content:space-between; gap:8px;">
+        <button class="btn btn-secondary btn-small" id="toggle-mode-btn">Cambiar Modo (M)</button>
+        <button class="btn btn-secondary btn-small" id="return-menu-btn">Menú Principal</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pointer-hint">
+    Haz clic en la pantalla para mirar y construir<br/>
+    <span style="color:#f9a8d4;">WASD: Mover · Espacio: Saltar · E: Inventario · T: Chat · M: Modo</span>
+  </div>
+
+  <div id="touch-controls">
+    <div class="touch-pad">
+      <div></div>
+      <div class="t-btn" data-key="KeyW">▲</div>
+      <div></div>
+      <div class="t-btn" data-key="KeyA">◀</div>
+      <div class="t-btn" data-key="KeyS">▼</div>
+      <div class="t-btn" data-key="KeyD">▶</div>
+    </div>
+    <div class="touch-actions">
+      <div class="t-btn" style="width:68px; height:44px; font-size:11px;" id="touch-jump">SALTO</div>
+      <div class="t-btn" style="width:68px; height:44px; font-size:11px;" id="touch-break">ROMPER</div>
+      <div class="t-btn" style="width:68px; height:44px; font-size:11px;" id="touch-place">PONER</div>
+    </div>
+  </div>
+
+  <div id="menu-overlay">
+    <div class="menu-card">
+      <div class="game-title">MINECRAFT LIPA 1.20.1</div>
+      <div class="game-subtitle">EaglerCraft Web Edition · Trails &amp; Tales</div>
+
+      <div class="field-group">
+        <label for="username-input">Nombre de jugador</label>
+        <input id="username-input" type="text" maxlength="16" value="LipaPlayer" />
+      </div>
+
+      <div class="field-group">
+        <label for="seed-input">Semilla del mundo</label>
+        <div class="input-row">
+          <input id="seed-input" type="text" value="CEREZO-1201" />
+          <button class="btn btn-secondary btn-small" id="random-seed-btn" type="button">Aleatoria</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="control-mode">Controles</label>
+        <select id="control-mode">
+          <option value="auto">Automático (PC / Táctil)</option>
+          <option value="pc">PC (Teclado + Ratón)</option>
+          <option value="touch">Táctil (Móvil / Tablet)</option>
+        </select>
+      </div>
+
+      <div class="menu-actions">
+        <button class="btn btn-primary" id="play-solo-btn" type="button">Jugar en Un Jugador</button>
+        <button class="btn btn-multi" id="toggle-multi-btn" type="button">Multijugador en Línea (Salas)</button>
+      </div>
+
+      <div class="multi-panel" id="multi-panel">
+        <div class="field-group" style="margin-bottom:8px;">
+          <label for="room-code-input">Código de sala multijugador</label>
+          <input id="room-code-input" type="text" maxlength="20" value="LIPA-1201" placeholder="Ej: LIPA-1201" />
+        </div>
+        <button class="btn btn-multi" id="join-room-btn" type="button">Conectarse y Entrar a la Sala</button>
+        <p style="font-size:11px; color:#c4b5fd; margin-top:8px;">
+          Comparte el código de sala con tus amigos en la misma red/pestañas o usa señalización WebRTC/BroadcastChannel para sincronizar movimiento, bloques y chat.
+        </p>
+      </div>
+
+      <div class="seo-info">
+        <strong>Minecraft Lipa 1.20.1</strong> es un juego voxel 3D en HTML5 inspirado en EaglerCraft 1.20.1 Trails &amp; Tales. Explora bosques de cerezos, bambú y desiertos, cambia entre Creativo y Supervivencia y juega en línea con código de sala.
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js desde CDN -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+    // --- DEFINICIÓN DE BLOQUES 1.20.1 ---
+    const BLOCKS = [
+      { id: 1, name: "Césped", color: "#5da130", sideColor: "#7c5332", biome: "Bosque / Pradera" },
+      { id: 2, name: "Tierra", color: "#7c5332", sideColor: "#7c5332", biome: "General" },
+      { id: 3, name: "Piedra", color: "#787878", sideColor: "#6e6e6e", biome: "Subterráneo" },
+      { id: 4, name: "Tronco Cerezo", color: "#4a2c3a", sideColor: "#5c3748", biome: "Bosque de Cerezos" },
+      { id: 5, name: "Hojas Cerezo", color: "#f472b6", sideColor: "#ec4899", biome: "Bosque de Cerezos" },
+      { id: 6, name: "Tablones Cerezo", color: "#e598b6", sideColor: "#d982a4", biome: "Trails & Tales" },
+      { id: 7, name: "Bambú", color: "#65a30d", sideColor: "#4d7c0f", biome: "Selva / Bambú" },
+      { id: 8, name: "Arena", color: "#e6cf8b", sideColor: "#dec378", biome: "Desierto" },
+      { id: 9, name: "Cristal", color: "#bae6fd", sideColor: "#93c5fd", transparent: true, opacity: 0.45 },
+      { id: 10, name: "Ladrillos", color: "#991b1b", sideColor: "#7f1d1d", biome: "Construcción" },
+      { id: 11, name: "Amatista", color: "#9333ea", sideColor: "#7e22ce", biome: "Geodas 1.20" },
+      { id: 12, name: "Linterna", color: "#fde047", sideColor: "#facc15", emissive: "#eab308" }
+    ];
+
+    // --- GENERADOR PSEUDOALEATORIO POR SEMILLA ---
+    function hashSeed(str) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
+    function makeNoise2D(seedInt) {
+      return function (x, z) {
+        let n = Math.imul(Math.floor(x), 374761393) + Math.imul(Math.floor(z), 668265263) + Math.imul(seedInt, 1442695041);
+        n = (n ^ (n >>> 13)) >>> 0;
+        n = Math.imul(n, 1274126177) >>> 0;
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+      };
+    }
+
+    function smoothNoise(noiseFn, x, z) {
+      const fx = Math.floor(x), fz = Math.floor(z);
+      const ux = x - fx, uz = z - fz;
+      const sx = ux * ux * (3 - 2 * ux);
+      const sz = uz * uz * (3 - 2 * uz);
+      const a = noiseFn(fx, fz);
+      const b = noiseFn(fx + 1, fz);
+      const c = noiseFn(fx, fz + 1);
+      const d = noiseFn(fx + 1, fz + 1);
+      return (a * (1 - sx) + b * sx) * (1 - sz) + (c * (1 - sx) + d * sx) * sz;
+    }
+
+    // --- TEXTURA PIXEL-ART PROCEDURAL ---
+    function createBlockTexture(hexColor, isTop) {
+      const c = document.createElement("canvas");
+      c.width = 16; c.height = 16;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = hexColor;
+      ctx.fillRect(0, 0, 16, 16);
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const r = ((x * 31 + y * 17) % 11) - 5;
+          ctx.fillStyle = r > 0 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)";
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+      if (!isTop) {
+        ctx.strokeStyle = "rgba(0,0,0,0.14)";
+        ctx.strokeRect(0.5, 0.5, 15, 15);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      return tex;
+    }
+
+    // --- ESCENA THREE.JS ---
+    const canvas = document.getElementById("game-canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#87ceeb");
+    scene.fog = new THREE.FogExp2("#f3d5e6", 0.014);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 140);
+    const ambientLight = new THREE.AmbientLight("#ffffff", 0.78);
+    scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight("#fff5e4", 0.85);
+    dirLight.position.set(35, 60, 25);
+    scene.add(dirLight);
+
+    // Geometría y materiales compartidos
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const blockMaterials = {};
+    BLOCKS.forEach((b) => {
+      const topTex = createBlockTexture(b.color, true);
+      const sideTex = createBlockTexture(b.sideColor || b.color, false);
+      const props = {
+        map: sideTex,
+        transparent: !!b.transparent,
+        opacity: b.opacity !== undefined ? b.opacity : 1
+      };
+      if (b.emissive) {
+        props.emissive = new THREE.Color(b.emissive);
+        props.emissiveIntensity = 0.55;
+      }
+      const sideMat = new THREE.MeshLambertMaterial(props);
+      const topMat = new THREE.MeshLambertMaterial({ ...props, map: topTex });
+      // Orden en BoxGeometry: +x, -x, +y (top), -y (bottom), +z, -z
+      blockMaterials[b.id] = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
+    });
+
+    // Cursor de bloque objetivo
+    const targetWire = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.015, 1.015, 1.015)),
+      new THREE.LineBasicMaterial({ color: 0x111111 })
+    );
+    targetWire.visible = false;
+    scene.add(targetWire);
+
+    // --- ESTADO DEL JUEGO ---
+    const WORLD_HALF = 24;
+    const worldMap = new Map();
+    const meshMap = new Map();
+    const remotePlayers = new Map();
+
+    let state = {
+      playing: false,
+      username: "LipaPlayer",
+      seed: "CEREZO-1201",
+      room: null,
+      mode: "Creativo",
+      hp: 20,
+      hunger: 20,
+      hotbar: [5, 4, 6, 7, 1, 8, 11, 12, 9],
+      selectedSlot: 0,
+      pos: new THREE.Vector3(0, 14, 0),
+      vel: new THREE.Vector3(0, 0, 0),
+      yaw: 0,
+      pitch: 0,
+      onGround: false,
+      flying: false,
+      lastSpaceTime: 0,
+      chatOpen: false,
+      invOpen: false,
+      tabOpen: false,
+      controlMode: "auto",
+      isTouch: false
+    };
+
+    const keys = {};
+    let bcChannel = null;
+
+    function keyCoord(x, y, z) {
+      return `${Math.round(x)},${Math.round(y)},${Math.round(z)}`;
+    }
+
+    function setBlock(x, y, z, blockId, broadcast = true) {
+      x = Math.round(x); y = Math.round(y); z = Math.round(z);
+      const k = keyCoord(x, y, z);
+      if (meshMap.has(k)) {
+        scene.remove(meshMap.get(k));
+        meshMap.delete(k);
+      }
+      if (!blockId) {
+        worldMap.delete(k);
+      } else {
+        worldMap.set(k, blockId);
+        const mesh = new THREE.Mesh(boxGeo, blockMaterials[blockId]);
+        mesh.position.set(x, y, z);
+        mesh.userData = { x, y, z, blockId };
+        scene.add(mesh);
+        meshMap.set(k, mesh);
+      }
+      if (broadcast && state.room && bcChannel) {
+        bcChannel.postMessage({
+          type: "block",
+          room: state.room,
+          user: state.username,
+          x, y, z, blockId
+        });
+      }
+    }
+
+    function getBlock(x, y, z) {
+      return worldMap.get(keyCoord(Math.round(x), Math.round(y), Math.round(z))) || 0;
+    }
+
+    function getBiomeAt(x, z, seedInt) {
+      const n = smoothNoise(makeNoise2D(seedInt + 99), x * 0.055, z * 0.055);
+      if (n < 0.36) return "Desierto";
+      if (n > 0.58) return "Bosque de Cerezos";
+      return "Selva de Bambú";
+    }
+
+    function generateWorld(seedStr) {
+      // Limpiar bloques previos
+      meshMap.forEach((m) => scene.remove(m));
+      meshMap.clear();
+      worldMap.clear();
+
+      const seedInt = hashSeed(seedStr);
+      const nHeight = makeNoise2D(seedInt);
+      const nTree = makeNoise2D(seedInt + 313);
+
+      for (let x = -WORLD_HALF; x <= WORLD_HALF; x++) {
+        for (let z = -WORLD_HALF; z <= WORLD_HALF; z++) {
+          const biome = getBiomeAt(x, z, seedInt);
+          const hVal = smoothNoise(nHeight, x * 0.08, z * 0.08);
+          const height = Math.floor(4 + hVal * 7);
+
+          for (let y = 0; y <= height; y++) {
+            let bId = 3; // piedra
+            if (y === height) {
+              if (biome === "Desierto") bId = 8;
+              else if (biome === "Bosque de Cerezos") bId = 1;
+              else bId = 1;
+            } else if (y >= height - 2) {
+              bId = biome === "Desierto" ? 8 : 2;
+            }
+            setBlock(x, y, z, bId, false);
+          }
+
+          // Vegetación 1.20.1
+          if (Math.abs(x) > 2 || Math.abs(z) > 2) {
+            const tv = nTree(x, z);
+            if (biome === "Bosque de Cerezos" && tv > 0.945 && x > -WORLD_HALF + 2 && x < WORLD_HALF - 2 && z > -WORLD_HALF + 2 && z < WORLD_HALF - 2) {
+              const trunkTop = height + 4;
+              for (let ty = height + 1; ty <= trunkTop; ty++) {
+                setBlock(x, ty, z, 4, false);
+              }
+              for (let lx = -2; lx <= 2; lx++) {
+                for (let lz = -2; lz <= 2; lz++) {
+                  for (let ly = -1; ly <= 1; ly++) {
+                    if (Math.abs(lx) + Math.abs(lz) + Math.abs(ly) <= 3) {
+                      if (!getBlock(x + lx, trunkTop + ly, z + lz)) {
+                        setBlock(x + lx, trunkTop + ly, z + lz, 5, false);
+                      }
+                    }
+                  }
+                }
+              }
+            } else if (biome === "Selva de Bambú" && tv > 0.93) {
+              const bambooH = 3 + Math.floor((tv * 100) % 4);
+              for (let by = 1; by <= bambooH; by++) {
+                setBlock(x, height + by, z, 7, false);
+              }
+            }
+          }
+        }
+      }
+
+      const spawnY = Math.max(8, getTopY(0, 0) + 2);
+      state.pos.set(0, spawnY, 0);
+      state.vel.set(0, 0, 0);
+    }
+
+    function getTopY(x, z) {
+      for (let y = 25; y >= 0; y--) {
+        if (getBlock(x, y, z)) return y;
+      }
+      return 4;
+    }
+
+    // --- JUGADORES REMOTOS (MULTIJUGADOR POR SALA) ---
+    function createRemoteAvatar(name) {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(0.65, 1.4, 0.4),
+        new THREE.MeshLambertMaterial({ color: "#38bdf8" })
+      );
+      body.position.y = 0.7;
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.55, 0.55),
+        new THREE.MeshLambertMaterial({ color: "#fed7aa" })
+      );
+      head.position.y = 1.7;
+      group.add(body, head);
+
+      const c = document.createElement("canvas");
+      c.width = 180; c.height = 40;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(0, 0, 180, 40);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 18px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(name, 90, 26);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) }));
+      sprite.scale.set(1.6, 0.36, 1);
+      sprite.position.y = 2.25;
+      group.add(sprite);
+
+      scene.add(group);
+      return { group, name, lastSeen: performance.now() };
+    }
+
+    function addChatMessage(sender, text) {
+      const box = document.getElementById("chat-messages");
+      const div = document.createElement("div");
+      div.className = "chat-line";
+      div.innerHTML = `<strong style="color:#f9a8d4;">${escapeHtml(sender)}:</strong> ${escapeHtml(text)}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function setupMultiplayerChannel(roomCode) {
+      if (bcChannel) bcChannel.close();
+      state.room = roomCode.trim().toUpperCase();
+      bcChannel = new BroadcastChannel("minecraft_lipa_1201_net");
+      bcChannel.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg || msg.room !== state.room || msg.user === state.username) return;
+        if (msg.type === "move") {
+          let p = remotePlayers.get(msg.user);
+          if (!p) {
+            p = createRemoteAvatar(msg.user);
+            remotePlayers.set(msg.user, p);
+          }
+          p.group.position.set(msg.x, msg.y - 1.6, msg.z);
+          p.group.rotation.y = msg.yaw;
+          p.lastSeen = performance.now();
+        } else if (msg.type === "block") {
+          setBlock(msg.x, msg.y, msg.z, msg.blockId, false);
+        } else if (msg.type === "chat") {
+          addChatMessage(msg.user, msg.text);
+        }
+      };
+      bcChannel.postMessage({ type: "chat", room: state.room, user: "Sistema", text: `${state.username} se unió a la sala ${state.room}` });
+      addChatMessage("Sistema", `Conectado a la sala ${state.room}. Comparte el código para jugar en línea.`);
+    }
+
+    // --- HUD E INVENTARIO ---
+    function renderBars() {
+      const hpEl = document.getElementById("health-bar");
+      const hgEl = document.getElementById("hunger-bar");
+      hpEl.innerHTML = "";
+      hgEl.innerHTML = "";
+      for (let i = 0; i < 10; i++) {
+        const hPip = document.createElement("div");
+        hPip.className = "pip" + (state.hp < (i + 1) * 2 ? " empty" : "");
+        hpEl.appendChild(hPip);
+
+        const gPip = document.createElement("div");
+        gPip.className = "pip hunger" + (state.hunger < (i + 1) * 2 ? " empty" : "");
+        hgEl.appendChild(gPip);
+      }
+      document.getElementById("status-bars").style.display = state.mode === "Supervivencia" ? "flex" : "none";
+    }
+
+    function renderHotbar() {
+      const hb = document.getElementById("hotbar");
+      hb.innerHTML = "";
+      state.hotbar.forEach((bId, idx) => {
+        const b = BLOCKS.find((x) => x.id === bId) || BLOCKS[0];
+        const slot = document.createElement("div");
+        slot.className = "slot" + (idx === state.selectedSlot ? " active" : "");
+        slot.innerHTML = `<div class="slot-swatch" style="background:${b.color};"></div><div class="slot-label">${b.name}</div>`;
+        slot.onclick = () => {
+          state.selectedSlot = idx;
+          renderHotbar();
+        };
+        hb.appendChild(slot);
+      });
+    }
+
+    function renderInventoryGrid() {
+      const grid = document.getElementById("inv-grid");
+      grid.innerHTML = "";
+      BLOCKS.forEach((b) => {
+        const item = document.createElement("div");
+        item.className = "inv-item";
+        item.innerHTML = `<div class="slot-swatch" style="background:${b.color};"></div><span>${b.name}</span>`;
+        item.onclick = () => {
+          state.hotbar[state.selectedSlot] = b.id;
+          renderHotbar();
+          toggleInventory(false);
+        };
+        grid.appendChild(item);
+      });
+    }
+
+    function toggleInventory(forceVal) {
+      state.invOpen = forceVal !== undefined ? forceVal : !state.invOpen;
+      document.getElementById("inventory-modal").style.display = state.invOpen ? "flex" : "none";
+      if (state.invOpen && document.pointerLockElement) {
+        document.exitPointerLock();
+      }
+    }
+
+    function setGameMode(newMode) {
+      state.mode = newMode;
+      state.flying = newMode === "Creativo" ? state.flying : false;
+      document.getElementById("hud-mode").textContent = state.mode;
+      renderBars();
+    }
+
+    // --- RAYCAST PARA ROMPER / PONER ---
+    const raycaster = new THREE.Raycaster();
+    function getAimedBlock() {
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const meshes = Array.from(meshMap.values());
+      const hits = raycaster.intersectObjects(meshes, false);
+      if (hits.length > 0 && hits[0].distance <= 6.5) {
+        return hits[0];
+      }
+      return null;
+    }
+
+    function breakBlockAction() {
+      if (!state.playing || state.invOpen || state.chatOpen) return;
+      const hit = getAimedBlock();
+      if (hit) {
+        const { x, y, z } = hit.object.userData;
+        if (y > 0) setBlock(x, y, z, 0, true);
+      }
+    }
+
+    function placeBlockAction() {
+      if (!state.playing || state.invOpen || state.chatOpen) return;
+      const hit = getAimedBlock();
+      if (!hit || !hit.face) return;
+      const { x, y, z } = hit.object.userData;
+      const nx = x + Math.round(hit.face.normal.x);
+      const ny = y + Math.round(hit.face.normal.y);
+      const nz = z + Math.round(hit.face.normal.z);
+
+      // Evitar colocar dentro de la cabeza o pies del jugador
+      const px = Math.round(state.pos.x);
+      const pz = Math.round(state.pos.z);
+      const pyFeet = Math.floor(state.pos.y - 1.5);
+      const pyHead = Math.floor(state.pos.y);
+      if (nx === px && nz === pz && (ny === pyFeet || ny === pyHead)) return;
+
+      const selectedId = state.hotbar[state.selectedSlot];
+      setBlock(nx, ny, nz, selectedId, true);
+    }
+
+    // --- COLISIONES SIMPLES ---
+    function collidesAt(nx, ny, nz) {
+      const r = 0.32;
+      const minX = Math.floor(nx - r), maxX = Math.floor(nx + r);
+      const minZ = Math.floor(nz - r), maxZ = Math.floor(nz + r);
+      const minY = Math.floor(ny - 1.55), maxY = Math.floor(ny + 0.15);
+      for (let x = minX; x <= maxX; x++) {
+        for (let y = minY; y <= maxY; y++) {
+          for (let z = minZ; z <= maxZ; z++) {
+            if (getBlock(x, y, z)) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    // --- ENTRADAS DE TECLADO Y RATÓN ---
+    document.addEventListener("keydown", (e) => {
+      if (!state.playing) return;
+      if (state.chatOpen) {
+        if (e.code === "Enter") {
+          const inp = document.getElementById("chat-input");
+          const txt = inp.value.trim();
+          if (txt) {
+            addChatMessage(state.username, txt);
+            if (state.room && bcChannel) {
+              bcChannel.postMessage({ type: "chat", room: state.room, user: state.username, text: txt });
+            }
+          }
+          inp.value = "";
+          state.chatOpen = false;
+          document.getElementById("chat-input-wrap").style.display = "none";
+          if (!state.isTouch) canvas.requestPointerLock?.();
+        } else if (e.code === "Escape") {
+          state.chatOpen = false;
+          document.getElementById("chat-input-wrap").style.display = "none";
+        }
+        return;
+      }
+
+      keys[e.code] = true;
+
+      if (e.code === "KeyE") {
+        e.preventDefault();
+        toggleInventory();
+      } else if (e.code === "KeyT") {
+        e.preventDefault();
+        state.chatOpen = true;
+        document.getElementById("chat-input-wrap").style.display = "block";
+        if (document.pointerLockElement) document.exitPointerLock();
+        setTimeout(() => document.getElementById("chat-input").focus(), 10);
+      } else if (e.code === "KeyM") {
+        setGameMode(state.mode === "Creativo" ? "Supervivencia" : "Creativo");
+      } else if (e.code === "Tab") {
+        e.preventDefault();
+        state.tabOpen = true;
+        updatePlayerListUI();
+        document.getElementById("player-list").style.display = "block";
+      } else if (e.code === "Space") {
+        const now = performance.now();
+        if (state.mode === "Creativo" && now - state.lastSpaceTime < 280) {
+          state.flying = !state.flying;
+          state.vel.y = 0;
+        }
+        state.lastSpaceTime = now;
+        if (!state.flying && state.onGround) {
+          state.vel.y = 7.4;
+          state.onGround = false;
+        }
+      } else if (e.code.startsWith("Digit")) {
+        const num = parseInt(e.code.replace("Digit", ""), 10);
+        if (num >= 1 && num <= 9) {
+          state.selectedSlot = num - 1;
+          renderHotbar();
+        }
+      }
+    });
+
+    document.addEventListener("keyup", (e) => {
+      keys[e.code] = false;
+      if (e.code === "Tab") {
+        state.tabOpen = false;
+        document.getElementById("player-list").style.display = "none";
+      }
+    });
+
+    document.addEventListener("mousemove", (e) => {
+      if (!state.playing || state.invOpen || state.chatOpen) return;
+      if (document.pointerLockElement === canvas) {
+        state.yaw -= e.movementX * 0.0024;
+        state.pitch -= e.movementY * 0.0024;
+        state.pitch = Math.max(-Math.PI / 2 + 0.03, Math.min(Math.PI / 2 - 0.03, state.pitch));
+      }
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (!state.playing || state.invOpen || state.chatOpen) return;
+      if (!state.isTouch && document.pointerLockElement !== canvas) {
+        canvas.requestPointerLock?.();
+        return;
+      }
+      if (e.button === 0) breakBlockAction();
+      else if (e.button === 2) placeBlockAction();
+    });
+
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    window.addEventListener("wheel", (e) => {
+      if (!state.playing) return;
+      const dir = e.deltaY > 0 ? 1 : -1;
+      state.selectedSlot = (state.selectedSlot + dir + state.hotbar.length) % state.hotbar.length;
+      renderHotbar();
+    });
+
+    document.addEventListener("pointerlockchange", () => {
+      if (!state.playing || state.isTouch) return;
+      const locked = document.pointerLockElement === canvas;
+      document.getElementById("pointer-hint").style.display = (!locked && !state.invOpen && !state.chatOpen) ? "block" : "none";
+    });
+
+    // Controles táctiles
+    document.querySelectorAll(".t-btn[data-key]").forEach((btn) => {
+      const k = btn.dataset.key;
+      btn.addEventListener("touchstart", (e) => { e.preventDefault(); keys[k] = true; }, { passive: false });
+      btn.addEventListener("touchend", (e) => { e.preventDefault(); keys[k] = false; }, { passive: false });
+    });
+    document.getElementById("touch-jump").addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (state.onGround) { state.vel.y = 7.4; state.onGround = false; }
+    }, { passive: false });
+    document.getElementById("touch-break").addEventListener("touchstart", (e) => { e.preventDefault(); breakBlockAction(); }, { passive: false });
+    document.getElementById("touch-place").addEventListener("touchstart", (e) => { e.preventDefault(); placeBlockAction(); }, { passive: false });
+
+    let lastTouchX = null, lastTouchY = null;
+    canvas.addEventListener("touchstart", (e) => {
+      if (!state.playing || e.touches.length === 0) return;
+      const t = e.touches[0];
+      if (t.clientX > window.innerWidth * 0.35) {
+        lastTouchX = t.clientX;
+        lastTouchY = t.clientY;
+      }
+    }, { passive: true });
+    canvas.addEventListener("touchmove", (e) => {
+      if (!state.playing || lastTouchX === null || e.touches.length === 0) return;
+      const t = e.touches[0];
+      const dx = t.clientX - lastTouchX;
+      const dy = t.clientY - lastTouchY;
+      lastTouchX = t.clientX;
+      lastTouchY = t.clientY;
+      state.yaw -= dx * 0.0055;
+      state.pitch -= dy * 0.0055;
+      state.pitch = Math.max(-Math.PI / 2 + 0.03, Math.min(Math.PI / 2 - 0.03, state.pitch));
+    }, { passive: true });
+    canvas.addEventListener("touchend", () => { lastTouchX = null; lastTouchY = null; });
+
+    function updatePlayerListUI() {
+      const container = document.getElementById("player-list-rows");
+      container.innerHTML = `<div class="player-row"><span>${escapeHtml(state.username)} (Tú)</span><span>${state.mode}</span></div>`;
+      remotePlayers.forEach((p, name) => {
+        container.innerHTML += `<div class="player-row"><span>${escapeHtml(name)}</span><span>En línea</span></div>`;
+      });
+    }
+
+    // --- MENÚ Y ARRANQUE ---
+    function startSession(roomCode) {
+      state.username = (document.getElementById("username-input").value || "LipaPlayer").trim().slice(0, 16);
+      state.seed = (document.getElementById("seed-input").value || "CEREZO-1201").trim();
+      state.controlMode = document.getElementById("control-mode").value;
+
+      const touchCapable = ("ontouchstart" in window) || navigator.maxTouchPoints > 0;
+      state.isTouch = state.controlMode === "touch" || (state.controlMode === "auto" && touchCapable && window.innerWidth < 900);
+
+      generateWorld(state.seed);
+      renderHotbar();
+      renderInventoryGrid();
+      renderBars();
+
+      document.getElementById("hud-user").textContent = state.username;
+      document.getElementById("room-badge").textContent = roomCode ? roomCode.toUpperCase() : "Solo";
+
+      if (roomCode) {
+        setupMultiplayerChannel(roomCode);
+      } else {
+        state.room = null;
+        if (bcChannel) { bcChannel.close(); bcChannel = null; }
+      }
+
+      document.getElementById("menu-overlay").style.display = "none";
+      document.getElementById("hud").style.display = "block";
+      document.getElementById("touch-controls").style.display = state.isTouch ? "block" : "none";
+      state.playing = true;
+
+      if (!state.isTouch) {
+        document.getElementById("pointer-hint").style.display = "block";
+        canvas.requestPointerLock?.();
+      }
+    }
+
+    document.getElementById("random-seed-btn").onclick = () => {
+      const words = ["CEREZO", "BAMBU", "LIPA", "TRAILS", "TALES", "GEODA"];
+      const w = words[Math.floor(Math.random() * words.length)];
+      const n = Math.floor(1000 + Math.random() * 9000);
+      document.getElementById("seed-input").value = `${w}-${n}`;
+    };
+
+    document.getElementById("toggle-multi-btn").onclick = () => {
+      const mp = document.getElementById("multi-panel");
+      mp.style.display = mp.style.display === "block" ? "none" : "block";
+    };
+
+    document.getElementById("play-solo-btn").onclick = () => startSession(null);
+    document.getElementById("join-room-btn").onclick = () => {
+      const code = (document.getElementById("room-code-input").value || "LIPA-1201").trim();
+      startSession(code);
+    };
+
+    document.getElementById("close-inv-btn").onclick = () => toggleInventory(false);
+    document.getElementById("toggle-mode-btn").onclick = () => {
+      setGameMode(state.mode === "Creativo" ? "Supervivencia" : "Creativo");
+    };
+    document.getElementById("return-menu-btn").onclick = () => {
+      state.playing = false;
+      toggleInventory(false);
+      if (document.pointerLockElement) document.exitPointerLock();
+      document.getElementById("hud").style.display = "none";
+      document.getElementById("touch-controls").style.display = "none";
+      document.getElementById("pointer-hint").style.display = "none";
+      document.getElementById("menu-overlay").style.display = "flex";
+    };
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- BUCLE PRINCIPAL ---
+    let prevTime = performance.now();
+    let lastNetSync = 0;
+    let fpsAccum = 0, fpsFrames = 0;
+    const seedIntGlobal = hashSeed(state.seed);
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - prevTime) / 1000, 0.05);
+      prevTime = now;
+
+      fpsAccum += dt;
+      fpsFrames++;
+      if (fpsAccum >= 0.4) {
+        document.getElementById("hud-fps").textContent = Math.round(fpsFrames / fpsAccum);
+        fpsAccum = 0;
+        fpsFrames = 0;
+      }
+
+      // Ciclo día / noche suave
+      const dayCycle = (now * 0.00004) % 1;
+      const sunAngle = dayCycle * Math.PI * 2;
+      dirLight.position.set(Math.cos(sunAngle) * 55, Math.sin(sunAngle) * 55 + 15, 25);
+      const dayFactor = Math.max(0.22, Math.sin(sunAngle) * 0.5 + 0.5);
+      ambientLight.intensity = 0.35 + dayFactor * 0.5;
+      scene.background = new THREE.Color().setHSL(0.56, 0.55, 0.25 + dayFactor * 0.42);
+
+      if (!state.playing) {
+        // Panorama animado del menú
+        const angle = now * 0.00018;
+        camera.position.set(Math.cos(angle) * 20, 15, Math.sin(angle) * 20);
+        camera.lookAt(0, 6, 0);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      if (!state.invOpen && !state.chatOpen) {
+        const speed = state.flying ? 11.5 : 6.2;
+        const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+        const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+        const moveDir = new THREE.Vector3();
+
+        if (keys["KeyW"]) moveDir.add(forward);
+        if (keys["KeyS"]) moveDir.sub(forward);
+        if (keys["KeyD"]) moveDir.add(right);
+        if (keys["KeyA"]) moveDir.sub(right);
+        if (moveDir.lengthSq() > 0) moveDir.normalize();
+
+        state.vel.x = moveDir.x * speed;
+        state.vel.z = moveDir.z * speed;
+
+        if (state.flying) {
+          state.vel.y = 0;
+          if (keys["Space"]) state.vel.y = speed;
+          if (keys["ShiftLeft"] || keys["ShiftRight"]) state.vel.y = -speed;
+        } else {
+          state.vel.y -= 19.5 * dt;
+        }
+
+        // Mover X
+        const nextX = state.pos.x + state.vel.x * dt;
+        if (!collidesAt(nextX, state.pos.y, state.pos.z)) state.pos.x = nextX;
+
+        // Mover Z
+        const nextZ = state.pos.z + state.vel.z * dt;
+        if (!collidesAt(state.pos.x, state.pos.y, nextZ)) state.pos.z = nextZ;
+
+        // Mover Y
+        const nextY = state.pos.y + state.vel.y * dt;
+        if (!collidesAt(state.pos.x, nextY, state.pos.z)) {
+          state.pos.y = nextY;
+          state.onGround = false;
+        } else {
+          if (state.vel.y < 0) state.onGround = true;
+          state.vel.y = 0;
+        }
+
+        if (state.pos.y < -15) {
+          state.pos.set(0, getTopY(0, 0) + 3, 0);
+          state.vel.set(0, 0, 0);
+        }
+      }
+
+      camera.position.copy(state.pos);
+      const euler = new THREE.Euler(state.pitch, state.yaw, 0, "YXZ");
+      camera.quaternion.setFromEuler(euler);
+
+      const hit = getAimedBlock();
+      if (hit) {
+        targetWire.visible = true;
+        targetWire.position.copy(hit.object.position);
+      } else {
+        targetWire.visible = false;
+      }
+
+      document.getElementById("hud-pos").textContent =
+        `${Math.round(state.pos.x)}, ${Math.round(state.pos.y - 1.5)}, ${Math.round(state.pos.z)}`;
+      document.getElementById("hud-biome").textContent =
+        getBiomeAt(state.pos.x, state.pos.z, hashSeed(state.seed));
+
+      // Sincronizar posición en sala multijugador
+      if (state.room && bcChannel && now - lastNetSync > 90) {
+        lastNetSync = now;
+        bcChannel.postMessage({
+          type: "move",
+          room: state.room,
+          user: state.username,
+          x: state.pos.x,
+          y: state.pos.y,
+          z: state.pos.z,
+          yaw: state.yaw
+        });
+      }
+
+      // Limpiar jugadores inactivos (> 8s)
+      remotePlayers.forEach((p, name) => {
+        if (now - p.lastSeen > 8000) {
+          scene.remove(p.group);
+          remotePlayers.delete(name);
+        }
+      });
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
